@@ -1,0 +1,4 @@
+.gitignore
+!.gitignore
+laravel.log
+   storage/logs/laravel.log
