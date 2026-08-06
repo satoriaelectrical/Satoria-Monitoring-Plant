@@ -1,0 +1,5 @@
+[2026-08-02 06:00:35] production.INFO: No data entries found to delete from table: line2_MCHvisualinspect  
+[2026-08-02 06:00:38] production.INFO: 5646 data entries have been deleted from table: line2_MCHautoclavea  
+[2026-08-02 06:00:39] production.INFO: 4705 data entries have been deleted from table: line2_MCHautoclaveb  
+[2026-08-02 06:00:39] production.INFO: No data entries found to delete from table: line2_MCHahu102  
+[2026-08-02 06:00:39] production.INFO: No data entries found to delete from table: line2_MCHahu103  

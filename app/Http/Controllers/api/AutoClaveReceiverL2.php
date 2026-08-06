@@ -4,9 +4,9 @@ namespace App\Http\Controllers\api;
 
     use App\Models\CustomTableMachine;
     use Carbon\Carbon;
-    use Illuminate\Support\Facades\Artisan;
+    use App\Console\Commands\telegramNotifierBatchAlarmATV;
     use Illuminate\Support\Facades\Cache;
-    use Illuminate\Support\Facades\Concurrency;
+    use Illuminate\Support\Facades\Log;
     use Illuminate\Support\Facades\Redis;
     use Psr\SimpleCache\InvalidArgumentException;
 
@@ -14,7 +14,7 @@ namespace App\Http\Controllers\api;
 
         private string $atv_db_result = 'redis';
 
-        private string $atv_db_data = 'database';
+        private string $atv_db_data = 'redis';
 
         private function resetAutoclave($device): void
         {
@@ -93,6 +93,22 @@ namespace App\Http\Controllers\api;
          */
         public function autoclave(mixed $table, mixed $device): void
         {
+            $requiredFields = [
+                'start', 'end', 'filling', 'heating', 'sterilization', 'cooling', 'drain',
+                'valvev1', 'valvev2', 'valvev3', 'valvev4', 'valvev5', 'valvev6', 'valvev7',
+                'valvev8', 'valvev9', 'valvev10', 'valvev11', 'valvev12', 'valvev14', 'valvev15',
+                'valvev16', 'valvev17',
+            ];
+            $missingFields = array_filter($requiredFields, fn (string $field) => ! array_key_exists($field, $table));
+            if ($missingFields !== []) {
+                Log::warning('Missing PLC field', [
+                    'device' => $device,
+                    'missing' => array_values($missingFields),
+                ]);
+
+                return;
+            }
+
             if (! Cache::store($this->atv_db_data)->has($device)) {
                 $this->resetAutoclave($device);
             }
@@ -130,13 +146,11 @@ namespace App\Http\Controllers\api;
             unset($caceh);
             // $table['asltdd121'] = true;
 
-            Concurrency::run([
-                fn () => $this->stageAutoclave($table, $device,'filling'),
-                fn () => $this->stageAutoclave($table, $device,'heating'),
-                fn () => $this->stageAutoclave($table, $device,'sterilization'),
-                fn () => $this->stageAutoclave($table, $device,'cooling'),
-                fn () => $this->stageAutoclave($table, $device,'drain'),
-            ]);
+            $this->stageAutoclave($table, $device, 'filling');
+            $this->stageAutoclave($table, $device, 'heating');
+            $this->stageAutoclave($table, $device, 'sterilization');
+            $this->stageAutoclave($table, $device, 'cooling');
+            $this->stageAutoclave($table, $device, 'drain');
             //
             ////        Log::info((array)json_decode(Cache::store($this->atv_db)->get($device)));
             ////        Log::info($table);
@@ -254,7 +268,7 @@ namespace App\Http\Controllers\api;
                 $currentTimestamp = Carbon::now()->getTimestamp();
                 $lastSavedTimestamp = Redis::get('lastSavedTimestamp_'.$device);
                 $caceh = Cache::store($this->atv_db_data)->get($device);
-                if ($caceh['active'] == 'active' && $caceh['end'] == '') {
+                if ($caceh['active'] === true && ($caceh['end'] ?? '') === '') {
                     if ($lastSavedTimestamp === null) {
                         // If no saved data, save first and store current timestamp
                         $saveModel();
@@ -271,7 +285,7 @@ namespace App\Http\Controllers\api;
                                 $caceh['alarmNotify'][] = $index;
                                 Cache::store($this->atv_db_data)->put($device, $caceh);
                                 // Log::info($caceh);
-                                Artisan::call("bot:infoAlarmBatchATV {$caceh['idName']} {$table['tableName']}");
+                                telegramNotifierBatchAlarmATV::sendAlarmNotification($caceh['idName'], $table['tableName']);
                             }
                         }
                     }

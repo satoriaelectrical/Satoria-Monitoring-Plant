@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\CustomTableMachine;
-use DefStudio\Telegraph\Facades\Telegraph;
 use DefStudio\Telegraph\Models\TelegraphChat;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -11,9 +10,6 @@ use Illuminate\Support\Str;
 
 class telegramNotifierBatchAlarmATV extends Command
 {
-    public $idName,$tableName;
-
-    private $replyMessage =1552;
     /**
      * The name and signature of the console command.
      *
@@ -33,11 +29,16 @@ class telegramNotifierBatchAlarmATV extends Command
      */
     public function handle()
     {
-        $this->tableName = $this->argument('tablename');
-        $this->idName = $this->argument('idName');
+        self::sendAlarmNotification(
+            $this->argument('idName'),
+            $this->argument('tablename')
+        );
+    }
+
+    public static function sendAlarmNotification(string $idName, string $tableName): void
+    {
         $model = new CustomTableMachine();
-        $model->setTable($this->tableName);
-        // Log::info($this->tableName);
+        $model->setTable($tableName);
 
         $indices = [
             'adop' => 'Alarm Door Overpressure',
@@ -69,7 +70,7 @@ class telegramNotifierBatchAlarmATV extends Command
 
         $alarmResult = [];
 
-        $dataAll = $model->where('data','like', '%' . $this->idName . '%')->get()->map( function($item) use ($indices,$temp,&$alarmResult){
+        $dataAll = $model->where('data','like', '%' . $idName . '%')->get()->map( function($item) use ($indices,$temp,&$alarmResult){
             $data = json_decode($item->data,true);
             $valve = [];
             foreach($indices as $index => $value){
@@ -92,12 +93,12 @@ class telegramNotifierBatchAlarmATV extends Command
             unset($valve,$data);
         });
         unset($dataAll);
-        $msnnm = Str::upper(explode('MCH',$this->tableName)[1]);
+        $msnnm = Str::upper(explode('MCH', $tableName)[1]);
 
         $message = "
 Batch Alarm ATV
 --------------------------------
-Batch Name   : $this->idName
+Batch Name   : $idName
 Machine Name : $msnnm
 --------------------------------
 ";
@@ -108,8 +109,9 @@ Machine Name : $msnnm
 
         $message .= "--------------------------------\n";
 
-        $chat = TelegraphChat::find(3)->message($message)->reply($this->replyMessage);
-        $log =$chat->send();
+        $replyMessage = 1552;
+        $chat = TelegraphChat::find(3)->message($message)->reply($replyMessage);
+        $log = $chat->send();
         Log::info($log->dump());
     }
 }
